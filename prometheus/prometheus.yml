@@ -1,0 +1,74 @@
+# ==========================================================
+# Prometheus - EFT ADY1103 (caso Banco)
+# Define QUÉ se recolecta, CADA CUÁNTO y con qué etiquetas.
+#
+# Targets en la EC2 (todos en la red del host, ver docker-compose.yml):
+#   app.py        :5000/metrics  -> métricas de negocio y de la API (simulador)
+#   node_exporter :9100/metrics  -> CPU, memoria, disco y red reales de la EC2
+#   Prometheus    :9090/metrics  -> salud del propio Prometheus
+#
+# La retención de datos (7 días) se define en docker-compose.yml con
+# --storage.tsdb.retention.time, no en este archivo.
+# ==========================================================
+
+global:
+  # Intervalo por defecto entre lecturas (scrapes) de cada target.
+  # 15s es el estándar; los jobs que necesiten más detalle lo sobrescriben.
+  scrape_interval: 15s
+  # Tiempo máximo de espera por respuesta antes de marcar el scrape como fallido.
+  scrape_timeout: 10s
+  # Cada cuánto se evalúan reglas de grabación/alerta (si se agregan).
+  evaluation_interval: 15s
+  # Etiquetas que se agregan a TODAS las series de este Prometheus.
+  # Permiten distinguir este entorno si se federa o se compara con otro.
+  external_labels:
+    entorno: 'ec2-eft'
+    rubro: 'banco'
+
+scrape_configs:
+
+  # ---------------------------------------------------------
+  # 1. Prometheus monitoreándose a sí mismo
+  # ---------------------------------------------------------
+  - job_name: 'prometheus'
+    static_configs:
+      # localhost funciona porque Prometheus corre con network_mode: host.
+      - targets: ['localhost:9090']
+
+  # ---------------------------------------------------------
+  # 2. Simulador transaccional del Banco (app.py, fuera de Docker)
+  # ---------------------------------------------------------
+  - job_name: 'app-banco'
+    # 5s en vez de 15s: en el SEV-1 la latencia salta a 3-8s y el pool de
+    # conexiones a 95-100% en pocos segundos; con 15s se perdería el inicio
+    # del incidente y la detección temprana sería más lenta.
+    scrape_interval: 5s
+    # Debe ser menor o igual al scrape_interval del job.
+    scrape_timeout: 4s
+    # Ruta donde app.py expone las métricas (prometheus_client).
+    metrics_path: /metrics
+    # El simulador expone HTTP sin TLS.
+    scheme: http
+    static_configs:
+      # Puerto 5000 = Flask de app.py (en la EP2 era 8000).
+      # Si se quita el host mode, usar la IP privada de la EC2 (172.31.x.x:5000).
+      - targets: ['localhost:5000']
+        labels:
+          # Servicio de negocio afectado en el post-mortem.
+          servicio: 'transferencias'
+          # Capa de la arquitectura, para filtrar en Grafana.
+          capa: 'aplicacion'
+
+  # ---------------------------------------------------------
+  # 3. Métricas reales del sistema operativo de la EC2
+  # ---------------------------------------------------------
+  - job_name: 'node-exporter-ec2'
+    # Se mantiene el intervalo global (15s): CPU y memoria cambian más lento
+    # que las métricas de la API y así se reduce el volumen almacenado.
+    static_configs:
+      # node_exporter corre en host mode y lee /proc y /sys del host.
+      - targets: ['localhost:9100']
+        labels:
+          # Identifica la instancia en los paneles de Infraestructura.
+          instancia: 'ec2-eft-banco'
+          capa: 'infraestructura'

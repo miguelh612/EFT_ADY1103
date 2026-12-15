@@ -1,0 +1,94 @@
+# ==========================================================
+# Stack de Observabilidad Open Source - EFT ADY1103 (caso Banco)
+# Prometheus + Node Exporter + Grafana
+#
+# Arquitectura en la EC2:
+#   app.py (host, :5000)  <--scrape--  Prometheus (:9090)  <--query--  Grafana (:3000)
+#   node_exporter (:9100) <--scrape--  Prometheus
+#   CloudWatch (EFT/FinOpsLab/Billing y métricas de logs) <--query-- Grafana
+#
+# Uso (desde la carpeta infraestructura/):
+#   export GRAFANA_ADMIN_PASSWORD='una-clave-segura'
+#   docker compose up -d        |  Detener: docker compose down
+# ==========================================================
+
+services:
+
+  prometheus:
+    # Versión fija para que el entorno sea reproducible.
+    image: prom/prometheus:v2.53.0
+    container_name: prometheus
+    # Se levanta solo si la EC2 o Docker se reinician.
+    restart: unless-stopped
+    # Red real de la EC2 (sin bridge de Docker): "localhost:5000" apunta al
+    # app.py que corre en la instancia. Con host mode la sección "ports:" se
+    # ignora; Prometheus queda directo en el puerto 9090 de la EC2.
+    network_mode: host
+    volumes:
+      # Configuración de targets. La ruta es relativa a infraestructura/.
+      # Si el archivo no existe, Docker crea un DIRECTORIO vacío y Prometheus falla.
+      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # Volumen con nombre: las series sobreviven a "docker compose down".
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      # Rotación de datos: se borran las series con más de 7 días...
+      - '--storage.tsdb.retention.time=7d'
+      # ...o antes, si la base supera 1 GB (protege el disco de la EC2).
+      - '--storage.tsdb.retention.size=1GB'
+      - '--web.listen-address=0.0.0.0:9090'
+      # Permite recargar la configuración sin reiniciar:
+      #   curl -X POST localhost:9090/-/reload
+      - '--web.enable-lifecycle'
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.1
+    container_name: node-exporter
+    restart: unless-stopped
+    # Red y PID del host para leer la CPU, memoria, disco y red REALES de la
+    # EC2, no las del contenedor.
+    network_mode: host
+    pid: host
+    volumes:
+      # Sistemas de archivos del host montados en solo lectura.
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro,rslave
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--path.rootfs=/rootfs'
+      - '--web.listen-address=0.0.0.0:9100'
+      # Excluye interfaces virtuales de Docker: solo se ve la red real de la EC2.
+      - '--collector.netdev.device-exclude=^(veth.*|docker.*|br-.*|lo)$$'
+      # Excluye montajes de sistema y de Docker en las métricas de disco.
+      - '--collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+)($$|/)'
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: grafana
+    restart: unless-stopped
+    # Host mode: el datasource de Prometheus es http://localhost:9090 y
+    # Grafana puede leer las credenciales del LabRole desde los metadatos de
+    # la EC2 para consultar CloudWatch. Queda en el puerto 3000.
+    network_mode: host
+    depends_on:
+      - prometheus
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      # La clave NO se escribe en el repositorio (es público): se toma de la
+      # variable de entorno y el stack no arranca si falta.
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?Define GRAFANA_ADMIN_PASSWORD antes de levantar el stack}
+      # Nadie puede crearse una cuenta desde la página de login.
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_HTTP_PORT=3000
+    volumes:
+      # Dashboards, datasources y usuarios persisten entre reinicios.
+      - grafana_data:/var/lib/grafana
+
+volumes:
+  # Volúmenes persistentes. "docker compose down -v" los BORRA (se pierde
+  # el histórico de métricas y los dashboards).
+  prometheus_data:
+  grafana_data:
