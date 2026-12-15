@@ -86,6 +86,10 @@ services:
     volumes:
       # Dashboards, datasources y usuarios persisten entre reinicios.
       - grafana_data:/var/lib/grafana
+      # Datasources de Prometheus y CloudWatch precargados al arrancar.
+      # Solo la subcarpeta datasources: las demás (dashboards, alerting, plugins)
+      # siguen siendo las vacías de la imagen y Grafana no reporta errores.
+      - ../grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
 
 volumes:
   # Volúmenes persistentes. "docker compose down -v" los BORRA (se pierde

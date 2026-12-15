@@ -1,0 +1,48 @@
+# ==========================================================
+# Provisioning de datasources de Grafana - EFT ADY1103 (caso Banco)
+# Grafana lee este archivo al arrancar y crea los orígenes de datos
+# sin configurarlos a mano. Montado en /etc/grafana/provisioning
+# desde infraestructura/docker-compose.yml.
+# ==========================================================
+
+# Versión del formato de provisioning de Grafana.
+apiVersion: 1
+
+datasources:
+
+  # ---------------------------------------------------------
+  # 1. Prometheus: métricas de la app (negocio/API) y de la EC2
+  # ---------------------------------------------------------
+  - name: Prometheus
+    type: prometheus
+    # uid fijo: los dashboards lo referencian aunque se recree Grafana.
+    uid: prometheus-eft
+    # El servidor de Grafana hace las consultas (no el navegador).
+    access: proxy
+    # localhost funciona porque Grafana y Prometheus usan network_mode: host.
+    url: http://localhost:9090
+    # Datasource por defecto al crear paneles nuevos.
+    isDefault: true
+    jsonData:
+      # Igual al scrape_interval del job app-banco (5s): rate() y los
+      # paneles usan ese paso mínimo y no muestran huecos.
+      timeInterval: 5s
+    # Se puede ajustar desde la interfaz si hace falta.
+    editable: true
+
+  # ---------------------------------------------------------
+  # 2. CloudWatch: costos FinOps y métricas generadas desde los logs
+  # ---------------------------------------------------------
+  - name: CloudWatch
+    type: cloudwatch
+    uid: cloudwatch-eft
+    jsonData:
+      # "default" = AWS SDK Default: usa las credenciales temporales del rol
+      # LabRole de la instancia (metadatos de la EC2). No se guardan claves
+      # de acceso en el repositorio.
+      authType: default
+      # Región donde están EFT/FinOpsLab/Billing, los logs y las alarmas.
+      defaultRegion: us-east-1
+      # Namespaces personalizados que aparecen en el selector de métricas.
+      customMetricsNamespaces: 'EFT/FinOpsLab/Billing,EFT/Banco'
+    editable: true
