@@ -1,8 +1,8 @@
 Consulta 1 - Tasa de errores del servidor por endpoint
 
-Porcentaje de peticiones que terminan en error 500 o 503 en cada paso del flujo de transferencia.
+Porcentaje de peticiones que terminan en error 5xx en cada paso del flujo de transferencia.
 
-100 * sum by (endpoint) (rate(http_requests_total{endpoint=~"/api/.*", status_code=~"500|503"}[1m]))
+100 * sum by (endpoint) (rate(http_requests_total{endpoint=~"/api/.*", status_code=~"5.."}[1m]))
     / sum by (endpoint) (rate(http_requests_total{endpoint=~"/api/.*"}[1m]))
 
 ---
