@@ -79,7 +79,7 @@ El repositorio se organiza según la siguiente estructura.
 
 ## 2. Planteamiento del problema
 
-El análisis post-mortem describe que, durante un período de alta demanda, los servidores que procesan las transferencias colapsaron, por lo que el servicio se vio interumpido. Al no existir paneles de monitoreo ni alarmas preventivas, el equipo de TI no detectó el incidente a tiempo y el servicio de transferencias dejó de responder. La caída también inhabilitó el motor de análisis de riesgo, que no pudo calcular el puntaje de fraude, por lo que el banco bloqueó la operación por seguridad. La auditoría posterior registró tres síntomas. La tasa de éxito de las transferencias cayó bajo el 99,9 %, con errores y desconexiones de la red interbancaria. Los montos de las transferencias quedaron en estado pendiente y requirieron conciliación manual. La CPU de los servidores permaneció al 100 % sin que se emitiera ninguna alerta.
+El análisis post-mortem describe que, durante un período de alta demanda, los servidores que procesan las transferencias colapsaron, por lo que el servicio se vio interrumpido. Al no existir paneles de monitoreo ni alarmas preventivas, el equipo de TI no detectó el incidente a tiempo y el servicio de transferencias dejó de responder. La caída también inhabilitó el motor de análisis de riesgo, que no pudo calcular el puntaje de fraude, por lo que el banco bloqueó la operación por seguridad. La auditoría posterior registró tres síntomas. La tasa de éxito de las transferencias cayó bajo el 99,9 %, con errores y desconexiones de la red interbancaria. Los montos de las transferencias quedaron en estado pendiente y requirieron conciliación manual. La CPU de los servidores permaneció al 100 % sin que se emitiera ninguna alerta.
 
 El incidente duró 45 minutos con una pérdida de 1.400 USD por minuto, lo que sumó 63.000 USD. Esa cifra incluye las comisiones no percibidas, el costo financiero de la liquidez retenida y las multas de la CMF.
 
@@ -98,7 +98,7 @@ El presupuesto de error se obtiene de 30 días por 1.440 minutos por un 0,1 % de
 
 El objetivo general fue reducir el tiempo de detección del incidente desde los 45 minutos del post-mortem a menos de un minuto y cuantificar su impacto en tiempo real.
 
-Para lograrlo se plantearon cinco objetivos específicos. El primero fue medir la salud del servicio en base a la presencia de errores 5xx, latencia y saturación de la base de datos, de modo que el síntoma y la causa del incidente se distinguieran en los dashboards. El segundo fue centralizar los logs de cada transferencia para identificar el cliente, el monto y la hora de cada operación fallida, con trazabilidad desde el registro de origen hasta la alarma. El tercero fue notificar automáticamente al equipo de soporte cuando aparezca la firma del incidente y advertir la detención del motor de riesgo. El cuarto fue controlar el gasto de la plataforma mediante una estrategia de tagging y alarmas de costo, y justificar la inversión en observabilidad frente a las pérdidas del incidente.
+Para lograrlo se plantearon cuatro objetivos específicos. El primero fue medir la salud del servicio en base a la presencia de errores 5xx, latencia y saturación de la base de datos, de modo que el síntoma y la causa del incidente se distinguieran en los dashboards. El segundo fue centralizar los logs de cada transferencia para identificar el cliente, el monto y la hora de cada operación fallida, con trazabilidad desde el registro de origen hasta la alarma. El tercero fue notificar automáticamente al equipo de soporte cuando aparezca la firma del incidente y advertir la detención del motor de riesgo. El cuarto fue controlar el gasto de la plataforma mediante una estrategia de tagging y alarmas de costo, y justificar la inversión en observabilidad frente a las pérdidas del incidente.
 
 ## 4. Desarrollo de la solución
 
@@ -177,7 +177,7 @@ El filtro SEV1-Criticos captura solo los errores 503 y los mensajes críticos, q
 
 Para investigar los incidentes se utilizaron consultas de Logs Insights. La siguiente consulta lista las transferencias fallidas con su ID, cliente, código, latencia y monto, lo que entrega al equipo la lista de operaciones que deben conciliarse.
 
-```json
+```sql
 fields @timestamp, transaction_id, client_id, endpoint, status_code, message, latency_ms, business_data.monto_clp as monto_clp
 | filter status_code = 503 or message like /CRITICAL/
 | sort @timestamp asc
